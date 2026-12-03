@@ -1,36 +1,24 @@
 
 // ==========================================
-// 1. CONFIGURATION
+// WOMEN SAFETY ZONE - MEMBER 1 FRONTEND
+// Standalone demonstration - no backend API
 // ==========================================
 
-// Backend API base URL.
-// Update this when the backend provides its API address.
-const API_BASE_URL = "http://127.0.0.1:8000";
-
-
-// ==========================================
-// 2. INITIALIZE MAP
-// ==========================================
-
+// 1. INITIALIZE MAP
 const map = L.map("map").setView([12.9716, 77.5946], 12);
 
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution: "&copy; OpenStreetMap contributors"
 }).addTo(map);
 
-
-// ==========================================
-// 3. DEMO INCIDENT DATA
-// ==========================================
-
-// Illustrative locations only.
-// These are NOT verified real-world incidents.
-
+// 2. DEMO INCIDENT LOCATIONS
+// These are illustrative markers, NOT actual incidents.
 const incidents = [
     [12.9716, 77.5946],
     [12.9780, 77.6000],
     [12.9650, 77.5800],
-    [12.9850, 77.6100]
+    [12.9850, 77.6100],
+    [12.9600, 77.5900]
 ];
 
 const incidentMarkers = L.layerGroup();
@@ -42,24 +30,19 @@ incidents.forEach(location => {
         fillColor: "#ff3333",
         fillOpacity: 0.8
     })
-    .bindPopup("Demo incident marker — not verified real-world data")
+    .bindPopup("Illustrative incident marker — not verified real-world data")
     .addTo(incidentMarkers);
 });
 
 incidentMarkers.addTo(map);
 
-
-// ==========================================
-// 4. DEMO HEATMAP
-// ==========================================
-
-// Illustrative values only, not actual risk scores.
-
+// 3. DEMO HEATMAP
 const heatData = [
     [12.9716, 77.5946, 0.8],
     [12.9780, 77.6000, 0.6],
     [12.9650, 77.5800, 0.9],
-    [12.9850, 77.6100, 0.5]
+    [12.9850, 77.6100, 0.5],
+    [12.9600, 77.5900, 0.7]
 ];
 
 let heatLayer = null;
@@ -70,76 +53,53 @@ if (typeof L.heatLayer === "function") {
         blur: 20,
         maxZoom: 17
     }).addTo(map);
-} else {
-    console.error("Heatmap plugin not loaded.");
 }
 
+// 4. MAP LAYER CONTROLS
+document.getElementById("incidentLayer").addEventListener("change", function () {
+    if (this.checked) {
+        map.addLayer(incidentMarkers);
+    } else {
+        map.removeLayer(incidentMarkers);
+    }
+});
 
-// ==========================================
-// 5. LAYER CONTROLS
-// ==========================================
+document.getElementById("heatmapLayer").addEventListener("change", function () {
+    if (!heatLayer) return;
 
-document.getElementById("incidentLayer")
-    .addEventListener("change", function () {
-        if (this.checked) {
-            map.addLayer(incidentMarkers);
-        } else {
-            map.removeLayer(incidentMarkers);
-        }
-    });
+    if (this.checked) {
+        map.addLayer(heatLayer);
+    } else {
+        map.removeLayer(heatLayer);
+    }
+});
 
-document.getElementById("heatmapLayer")
-    .addEventListener("change", function () {
-        if (!heatLayer) return;
-
-        if (this.checked) {
-            map.addLayer(heatLayer);
-        } else {
-            map.removeLayer(heatLayer);
-        }
-    });
-
-
-// ==========================================
-// 6. SELECTED LOCATION MARKER
-// ==========================================
-
-let selectedLocationMarker = null;
-
-
-// ==========================================
-// 7. UI ELEMENTS
-// ==========================================
-
+// 5. UI ELEMENTS
 const locationInput = document.getElementById("location");
 const timeInput = document.getElementById("time");
 const searchButton = document.getElementById("searchBtn");
-
 const message = document.getElementById("message");
 const riskStatus = document.getElementById("riskStatus");
 const riskExplanation = document.getElementById("riskExplanation");
 const routesContainer = document.getElementById("routes");
 
+let selectedMarker = null;
 
-// ==========================================
-// 8. LOCATION SEARCH
-// ==========================================
-
+// 6. LOCATION SEARCH
 async function findLocation(location) {
-
     const url =
         `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(location)}`;
 
     const response = await fetch(url);
 
     if (!response.ok) {
-        throw new Error("Location search service is unavailable.");
+        throw new Error("Location search is temporarily unavailable. Please try again.");
     }
 
     const results = await response.json();
 
     if (!results.length) {
-        throw new Error("Location not found. Try another location.");
+        throw new Error("Location not found. Please enter another Indian location.");
     }
 
     return {
@@ -149,136 +109,81 @@ async function findLocation(location) {
     };
 }
 
-
-// ==========================================
-// 9. RISK API INTEGRATION
-// ==========================================
-
-// API-ready structure.
-// Actual risk prediction requires a working backend endpoint.
-
-async function getRiskAssessment(latitude, longitude, time) {
-
-    const url = `${API_BASE_URL}/risk/predict`;
-
-    const response = await fetch(url, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
+// 7. DEMO RISK ASSESSMENT
+function displayDemoRisk(time) {
+    const riskLevels = {
+        morning: {
+            level: "Low",
+            explanation: "Morning is shown as a lower-risk period in this illustrative demonstration."
         },
-        body: JSON.stringify({
-            latitude: latitude,
-            longitude: longitude,
-            time: time
-        })
-    });
-
-    if (!response.ok) {
-        throw new Error("Risk assessment API is not available.");
-    }
-
-    return await response.json();
-}
-
-
-// ==========================================
-// 10. ROUTE API INTEGRATION
-// ==========================================
-
-// Actual route alternatives require a working backend endpoint.
-
-async function getAlternativeRoutes(latitude, longitude, time) {
-
-    const url = `${API_BASE_URL}/routes/alternatives`;
-
-    const response = await fetch(url, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json"
+        afternoon: {
+            level: "Moderate",
+            explanation: "Afternoon is shown with a moderate demo risk level."
         },
-        body: JSON.stringify({
-            latitude: latitude,
-            longitude: longitude,
-            time: time
-        })
-    });
+        evening: {
+            level: "Moderate",
+            explanation: "Evening is shown with a moderate demo risk level. Consider lighting and activity in the area."
+        },
+        night: {
+            level: "High",
+            explanation: "Night is shown with a higher demo risk level. Consider travelling with trusted support and checking local conditions."
+        }
+    };
 
-    if (!response.ok) {
-        throw new Error("Route API is not available.");
-    }
+    const result = riskLevels[time];
 
-    return await response.json();
-}
-
-
-// ==========================================
-// 11. DISPLAY RISK INFORMATION
-// ==========================================
-
-function displayRisk(data) {
-
-    const level = data.risk_level || data.risk || "Not specified";
-
-    riskStatus.textContent = `Risk Level: ${level}`;
-
+    riskStatus.textContent = `Demo Risk Level: ${result.level}`;
     riskExplanation.textContent =
-        data.explanation ||
-        data.message ||
-        "Risk assessment received. Check the backend explanation for details.";
+        result.explanation +
+        " This is simulated information, not a real prediction based on verified incident data.";
 }
 
-
-// ==========================================
-// 12. DISPLAY ALTERNATIVE ROUTES
-// ==========================================
-
-function displayRoutes(data) {
-
+// 8. DEMO ALTERNATIVE ROUTES
+function displayDemoRoutes(time) {
     routesContainer.innerHTML = "";
 
-    const routes = Array.isArray(data)
-        ? data
-        : (data.routes || []);
+    const routes = [
+        {
+            name: "Route Option 1",
+            distance: "2.5 km (sample)",
+            description: "Illustrative main-road option with nearby public activity."
+        },
+        {
+            name: "Route Option 2",
+            distance: "3.1 km (sample)",
+            description: "Illustrative alternative through a different set of roads."
+        },
+        {
+            name: "Route Option 3",
+            distance: "2.8 km (sample)",
+            description: "Illustrative option for comparing distance and travel conditions."
+        }
+    ];
 
-    if (routes.length === 0) {
-        routesContainer.textContent = "No alternative routes are available.";
-        return;
-    }
-
-    routes.forEach((route, index) => {
-
+    routes.forEach(route => {
         const card = document.createElement("div");
         card.className = "route-card";
 
         const heading = document.createElement("h3");
-        heading.textContent = route.name || `Route ${index + 1}`;
+        heading.textContent = route.name;
 
-        const details = document.createElement("p");
-        details.textContent =
-            `Distance: ${route.distance ?? "Not available"} | ` +
-            `Risk: ${route.risk_level ?? route.risk ?? "Not available"}`;
+        const distance = document.createElement("p");
+        distance.textContent = `Distance: ${route.distance}`;
 
-        const explanation = document.createElement("p");
-        explanation.textContent =
-            route.explanation || route.description ||
-            "Route details provided by the backend.";
+        const description = document.createElement("p");
+        description.textContent = route.description;
 
         const caveat = document.createElement("p");
         caveat.textContent =
-            "Safety estimates are not guarantees. Follow local safety guidance.";
+            "Illustrative route only. This is not an actual calculated or verified safe route.";
 
-        card.append(heading, details, explanation, caveat);
+        card.append(heading, distance, description, caveat);
         routesContainer.appendChild(card);
     });
 }
 
-
-// ==========================================
-// 13. CHECK SAFETY BUTTON
-// ==========================================
-
+// 9. CHECK SAFETY BUTTON
 searchButton.addEventListener("click", async function () {
-
     const location = locationInput.value.trim();
     const time = timeInput.value;
 
@@ -289,76 +194,40 @@ searchButton.addEventListener("click", async function () {
 
     searchButton.disabled = true;
     message.textContent = "Searching for location...";
-    riskStatus.textContent = "Loading risk information...";
+    riskStatus.textContent = "Loading demo assessment...";
     riskExplanation.textContent = "";
-    routesContainer.textContent = "Loading alternative routes...";
+    routesContainer.textContent = "Loading route examples...";
 
     try {
-
-        // Find the selected location.
-
         const selected = await findLocation(location);
 
-        const latitude = selected.latitude;
-        const longitude = selected.longitude;
+        map.setView([selected.latitude, selected.longitude], 14);
 
-        // Move map to selected location.
-
-        map.setView([latitude, longitude], 14);
-
-        if (selectedLocationMarker) {
-            map.removeLayer(selectedLocationMarker);
+        if (selectedMarker) {
+            map.removeLayer(selectedMarker);
         }
 
-        selectedLocationMarker = L.marker([latitude, longitude])
-            .addTo(map)
-            .bindPopup(`<b>Selected Location</b><br>${selected.displayName}`)
-            .openPopup();
+        selectedMarker = L.marker([
+            selected.latitude,
+            selected.longitude
+        ]).addTo(map);
+
+        selectedMarker.bindPopup("Selected location").openPopup();
+
+        displayDemoRisk(time);
+        displayDemoRoutes(time);
 
         message.textContent =
-            `Location found. Selected time: ${time}.`;
-
-        // Request risk and route data from backend.
-
-        const [riskResult, routeResult] = await Promise.allSettled([
-            getRiskAssessment(latitude, longitude, time),
-            getAlternativeRoutes(latitude, longitude, time)
-        ]);
-
-        if (riskResult.status === "fulfilled") {
-            displayRisk(riskResult.value);
-        } else {
-            riskStatus.textContent = "Risk prediction unavailable.";
-            riskExplanation.textContent =
-                "The backend risk API is not connected or returned an error.";
-        }
-
-        if (routeResult.status === "fulfilled") {
-            displayRoutes(routeResult.value);
-        } else {
-            routesContainer.textContent =
-                "Alternative routes are unavailable because the route API is not connected.";
-        }
+            `Location found. Selected time: ${time}. Demo information displayed.`;
 
     } catch (error) {
-
-        console.error("Safety search error:", error);
-
         message.textContent = error.message;
-        riskStatus.textContent = "Assessment not completed.";
-        riskExplanation.textContent = "";
-        routesContainer.textContent = "Route information is unavailable.";
-
+        riskStatus.textContent = "Assessment could not be displayed.";
+        riskExplanation.textContent = "Please check the location and try again.";
+        routesContainer.textContent = "Route examples are unavailable for this search.";
     } finally {
-
         searchButton.disabled = false;
-
     }
 });
 
-
-// ==========================================
-// 14. INITIAL STATUS
-// ==========================================
-
-console.log("Member 1 Safety Map loaded successfully.");
+console.log("Member 1 standalone safety map loaded.");
