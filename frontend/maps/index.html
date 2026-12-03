@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Women Safety Zone</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+<header>
+    <h1>Women Safety Zone</h1>
+    <p>Identify safer areas and explore safer routes.</p>
+</header>
+
+<main class="container">
+    <section class="controls">
+        <h2>Location and Time Selection</h2>
+
+        <label for="location">Enter Location</label>
+        <input type="text" id="location" placeholder="Example: Bengaluru">
+
+        <label for="time">Select Time</label>
+        <select id="time">
+            <option value="morning">Morning</option>
+            <option value="afternoon">Afternoon</option>
+            <option value="evening">Evening</option>
+            <option value="night">Night</option>
+        </select>
+
+        <button id="searchBtn">Check Safety</button>
+    </section>
+
+    <section class="map-section">
+        <h2>Safety Map</h2>
+
+        <div class="layers">
+            <label>
+                <input type="checkbox" id="incidentLayer" checked>
+                Show Incidents
+            </label>
+
+            <label>
+                <input type="checkbox" id="heatmapLayer" checked>
+                Show Heatmap
+            </label>
+        </div>
+
+        <div id="map"></div>
+    </section>
+
+    <section class="risk-section">
+        <h2>Safety Risk Information</h2>
+        <p id="riskStatus">Select a location and time to check safety.</p>
+        <p id="riskExplanation"></p>
+    </section>
+
+    <section class="routes-section">
+        <h2>Alternative Routes</h2>
+        <div id="routes">
+            <p>Route information will appear here.</p>
+        </div>
+    </section>
+
+    <p id="message"></p>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.heat/0.2.0/leaflet-heat.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
