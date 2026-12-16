@@ -116,3 +116,52 @@
 #page-safety .sh-facility-card button{padding:4px 7px;margin:7px 0 0;width:auto;border-radius:5px;font-size:11px}
 #page-safety .sh-facility-marker{display:grid;place-items:center;color:white;font:800 11px system-ui,sans-serif;border:2px solid white;border-radius:50%;box-shadow:0 1px 6px #0005;background:#46347c}
 #page-safety .sh-hospital{background:#97374c}
+
+
+/* Four-route responsive layout */
+
+#page-safety .cs-route-board[data-count="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+#page-safety .route-card > .cs-help h3 {
+    font-size: 12px;
+    color: #542240;
+    margin: 0 0 5px;
+}
+
+#page-safety .route-card > .cs-help p {
+    font-size: 11px;
+    line-height: 1.45;
+    margin: 4px 0;
+}
+
+@media (min-width: 901px) and (max-width: 1200px) {
+    #page-safety .cs-route-board[data-count="4"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    #page-safety .cs-route-board[data-count="4"] {
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: clamp(181px, 53%, 250px);
+        overflow-x: auto;
+        overflow-y: hidden;
+        scroll-snap-type: x mandatory;
+        scrollbar-color: #a581a6 #f2e8f2;
+        overscroll-behavior-inline: contain;
+    }
+
+    #page-safety .cs-route-board[data-count="4"]:focus-visible {
+        outline: 2px solid #925487;
+        outline-offset: 1px;
+    }
+}
+
+@media (max-width: 440px) {
+    #page-safety .cs-route-board[data-count="4"] {
+        grid-auto-columns: clamp(175px, 61%, 213px);
+    }
+}

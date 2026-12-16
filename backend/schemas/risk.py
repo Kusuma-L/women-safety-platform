@@ -9,6 +9,26 @@ class RiskRequest(BaseModel):
     time: datetime
 
 
+class RecentRisk(BaseModel):
+
+    recent_incident_count: Optional[int] = Field(
+        default=None, ge=0
+    )
+
+    recent_status: Literal[
+        "incident_free",
+        "incidents_present",
+        "unknown"
+    ] = "unknown"
+
+    window_start: Optional[str] = None
+    window_end: Optional[str] = None
+
+    is_demo: bool = False
+
+    message: str = "Recent incident data unavailable"
+
+
 class RiskResponse(BaseModel):
     lat: float
     lon: float
@@ -28,6 +48,9 @@ class RiskResponse(BaseModel):
     limitations: str
     is_mock: bool = True
 
+    recent_risk: Optional[RecentRisk] = None
+
+
 class RiskZone(BaseModel):
     cell_lat: float
     cell_lon: float
@@ -42,6 +65,8 @@ class RiskZone(BaseModel):
     ]
 
     coverage: str
+
+    recent_risk: Optional[RecentRisk] = None
 
 
 class RiskZonesResponse(BaseModel):

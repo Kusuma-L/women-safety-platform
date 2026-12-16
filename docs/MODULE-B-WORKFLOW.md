@@ -124,7 +124,9 @@ Latest results:
 
 - Risk tests: 9 passed
 - Routing tests: 11 passed
-- Total: 20 passed
+- Trip lifecycle tests: 1 passed
+- Recent incident assessment tests: 14 passed
+- Total: 35 passed
 
 ## 10. Data and Repository Security
 
@@ -154,10 +156,16 @@ Final remote publication requires repository review.
 
 ## 12. Limitations
 
-- Historical risk assessment only.
+- Historical risk assessment with a separate recent incident layer.
+- Verified recent incident data is currently unavailable.
 - No time-of-day prediction.
 - Limited geographical coverage.
 - Reporting bias and class imbalance.
 - No guarantee of personal safety.
 
 Refer to docs/model-card.md for detailed limitations.
+
+
+## Recent Incident Assessment
+
+Refer to [Recent Risk Assessment](RECENT-RISK-ASSESSMENT.md) for operating modes, validation, testing and limitations.

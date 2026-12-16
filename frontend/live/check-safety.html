@@ -7,14 +7,14 @@
  </svg>
  <div class="cs-hero-kicker">SafeHer · Route Explorer</div>
  <h1>Check safety</h1>
- <p class="cs-hero-copy">Compare road routes and explore past reporting patterns.</p>
- <div class="cs-hero-badges"><span class="cs-hero-chip">Central Bengaluru</span><span class="cs-hero-chip">Offline road map</span><span class="cs-hero-chip">Historical data only</span></div>
+ <p class="cs-hero-copy">Compare road routes using historical risk and recent incident assessments.</p>
+ <div class="cs-hero-badges"><span class="cs-hero-chip">Central Bengaluru</span><span class="cs-hero-chip">Offline road map</span><span class="cs-hero-chip">Historical + recent assessment</span></div>
  <button type="button" class="route-back" onclick="App.go('booking')">Back to Ride Booking</button>
 </header>
 
 
 <div class="container">
-    <div class="cs-note" role="note"><strong>Historical indicators only.</strong> Compare routes using past reported incidents, not live conditions. A lower score does not mean a route is guaranteed safe.</div>
+    <div class="cs-note" role="note"><strong>Historical and recent incident assessment.</strong> Compare historical risk scores and recorded incidents from the assessed three-month period, when data is available. Demo data is synthetic. Neither a lower score nor zero recorded incidents guarantees safety.</div>
     <section class="controls">
 <datalist id="local-landmarks"><option value="MG Road Metro Station"></option><option value="Cubbon Park"></option><option value="Vidhana Soudha"></option><option value="Kanteerava Stadium"></option><option value="Garuda Mall"></option><option value="UB City"></option><option value="Commercial Street"></option><option value="Visvesvaraya Museum"></option><option value="Central Bengaluru"></option><option value="Shantinagara TTMC"></option><option value="Shivajinagar Bus Station"></option></datalist>
         <h2>Location Selection</h2>
@@ -30,7 +30,7 @@
                placeholder="Place name or latitude, longitude" list="local-landmarks">
 
         <label for="time">Travel Date and Time</label>
-        <p class="cs-help">For trip planning only. This dataset has no reliable clock times, so changing the time does not change the risk scores.</p>
+        <p class="cs-help">For trip planning only. Historical scores do not change with travel time. Recent assessments use the available three-month reference period, not the selected travel date.</p>
         <input type="datetime-local" id="time">
 
         <label for="preference">Route Preference</label>
@@ -38,6 +38,7 @@
             <option value="balanced">Balanced Route</option>
             <option value="shortest">Shortest Route</option>
             <option value="lower_risk">Lower Estimated Risk Route</option>
+            <option value="recent_incident_free">Recent Incident-Free Route</option>
         </select>
 
 <div class="cs-row" id="csTools">
@@ -102,7 +103,7 @@
     </section>
 
     <section class="risk-section">
-        <h2>Historical Risk Information</h2>
+        <h2>Historical and Recent Risk Information</h2>
         <p id="riskStatus">Select locations to check risk.</p>
         <div id="csEndpoints" class="cs-endpoints"></div>
         <p id="riskExplanation" class="cs-help"></p>
@@ -126,8 +127,9 @@
  <p><b>Model:</b> Logistic regression (<code>logreg-v1.0</code>), trained on 2016–2022 and used to rank 2023 grid scores. These ranks are not probabilities, confidence intervals or current incident reports.</p>
  <dl class="cs-quick-stats"><div><dt>2023 time split PR-AUC</dt><dd>0.0543</dd></div><div><dt>Location split PR-AUC</dt><dd>0.0317</dd></div><div><dt>2023 precision / recall</dt><dd>0.034 / 0.808</dd></div><div><dt>2023 F1</dt><dd>0.064</dd></div></dl>
  <p>These figures are from the repo model card and were used to select the model. They are not an independent validation. Low precision, reporting bias, missing records and approximate locations limit interpretation.</p>
- <p><b>Routing:</b> The existing road graph and weighted Dijkstra return up to three routes. A route's indicator is the distance-weighted mean of sampled edge scores when all its edges have scores. Risk-weighted routes skip unscored edges. Some options can coincide.</p>
- <p><b>Current conditions not measured:</b> No live traffic, closures, street-lighting coverage, or reliable hour-by-hour risk. ETA uses the assumed speed above. The separate Hospitals and Police Stations layer is a small directory, not a live availability check. SafeHer does not dispatch emergency services.</p>
+ <p><b>Routing:</b> The existing road graph and weighted Dijkstra return up to four routes: shortest, balanced, lower estimated historical risk, and recent incident-free when eligible. A route's indicator is the distance-weighted mean of sampled edge scores when all its edges have scores. Risk-weighted routes skip unscored edges. Some options can coincide. The recent incident-free option excludes cells with recorded incidents or unknown recent coverage.</p>
+ <p><b>Recent incident assessment:</b> A separate three-month assessment counts recorded incidents in traversed grid cells. Missing coverage is treated as unknown, not zero. The historical model remains unchanged. Demo mode uses synthetic incident records for academic demonstration only. Actual mode requires verified recent incident data. No route is guaranteed safe.</p>
+  <p><b>Current conditions not measured:</b> No live traffic, closures, street-lighting coverage, or reliable hour-by-hour risk. ETA uses the assumed speed above. The separate Hospitals and Police Stations layer is a small directory, not a live availability check. SafeHer does not dispatch emergency services.</p>
  </details>
 </section>
 

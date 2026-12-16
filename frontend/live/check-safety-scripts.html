@@ -163,13 +163,15 @@ const riskColors = {
 const routeColors = {
     shortest: "#1565c0",
     lower_risk: "#2e7d32",
-    balanced: "#8e24aa"
+    balanced: "#8e24aa",
+    recent_incident_free: "#00838f"
 };
 
 const routeNames = {
     shortest: "Shortest Route",
     lower_risk: "Lower Estimated Risk Route",
-    balanced: "Balanced Route"
+    balanced: "Balanced Route",
+    recent_incident_free: "Recent Incident-Free Route"
 };
 
 
@@ -281,7 +283,38 @@ function validateLocation(location) {
 
 // Connect to Risk API
 
-async function getRisk(location, time) { return SafeHerRouteData.getRisk(location); }
+async function getRisk(location, time) {
+    const params = new URLSearchParams({
+        lat: location.lat,
+        lon: location.lon,
+        time: time
+    });
+
+    try {
+        const response = await fetch(
+            `/risk/?${params.toString()}`
+        );
+
+        if (!response.ok) {
+            throw new Error("Risk API unavailable");
+        }
+
+        return await response.json();
+
+    } catch (error) {
+        const result = await SafeHerRouteData.getRisk(location);
+
+        return {
+            ...result,
+            recent_risk: {
+                recent_incident_count: null,
+                recent_status: "unknown",
+                is_demo: false,
+                message: "Recent incident data unavailable"
+            }
+        };
+    }
+}
 
 // Display assessed risk zone
 
@@ -348,7 +381,29 @@ function displayRisk(originRisk, destinationRisk) {
 
 // Connect to Routing API
 
-async function getRoutes(origin,destination,time) { return SafeHerRouteData.calculate({origin,destination,time,preference:preferenceInput.value}); }
+async function getRoutes(origin,destination,time) {
+    const response = await fetch("/routing/", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            origin,
+            destination,
+            time,
+            preference: preferenceInput.value
+        })
+    });
+
+    if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(
+            typeof error.detail === "string"
+            ? error.detail
+            : "Routing API unavailable."
+        );
+    }
+
+    return await response.json();
+}
 
 // Display actual routes
 
@@ -424,13 +479,21 @@ function displayRoutes(result, keepView=false) {
     const baseline=result.routes.find(r=>r.route_type==='shortest');
     const shapes=new Map(result.routes.map(r=>[r.route_type,JSON.stringify(r.geometry)]));
     const missing=Object.keys(routeNames).filter(type=>!shapes.has(type));
-    if(missing.length)routesContainer.append(csText('p',`Not available for this trip: ${missing.map(k=>routeNames[k]).join(', ')}. Routes using the risk index require scored edges.`, 'cs-help'));
+    if(missing.length)routesContainer.append(csText('p',`Not available for this trip: ${missing.map(k=>routeNames[k]).join(', ')}. Historical risk routes require scored edges. Recent incident-free routes require sufficient recent data coverage and a qualifying path.`, 'cs-help'));
+    routesContainer.append(csText(
+        'p',
+        result.recent_message || 'Recent incident data unavailable.',
+        'cs-help'
+    ));
+
     const board=document.createElement('div');board.className='cs-route-board';board.dataset.count=String(result.routes.length);
     board.tabIndex=0;board.setAttribute('role','region');board.setAttribute('aria-label','Side-by-side route previews');
     const nav=document.createElement('div');nav.className='cs-row cs-navigator';nav.setAttribute('role','group');nav.setAttribute('aria-label','Jump to route preview');
     const fit=csFitMini(result);
-    const tags={shortest:'Distance first',balanced:'Distance + historical index',lower_risk:'Historical index first'};
-    const short={shortest:'Shortest',balanced:'Balanced',lower_risk:'Lower estimated risk'};
+    const tags={shortest:'Distance first',balanced:'Distance + historical index',lower_risk:'Historical index first',
+    recent_incident_free:'Recent incident assessment'};
+    const short={shortest:'Shortest',balanced:'Balanced',lower_risk:'Lower estimated risk',
+    recent_incident_free:'Recent incident-free'};
     for(const route of result.routes){
         const type=route.route_type,color=routeColors[type],stats=csMetrics(route,baseline);
         const line=L.polyline(route.geometry.map(point=>[point.lat,point.lon]),{color,weight:5,opacity:.83,bubblingMouseEvents:false}).addTo(routeLines);
@@ -445,6 +508,59 @@ function displayRoutes(result, keepView=false) {
         const metrics=[['Distance',`${route.distance_km.toFixed(3)} km`],['Illustrative ETA',`${stats.duration.toFixed(1)} min`],['Historical index',formatRisk(route.risk_score)],['Scored road length',route.coverage_pct<100&&route.coverage_pct>=99.95?'>99.9%':`${route.coverage_pct.toFixed(1)}%`]];
         for(const [label,value] of metrics){const cell=document.createElement('div');cell.append(csText('dt',label),csText('dd',value));table.append(cell);}
         card.append(table);
+
+        const recentInfo = document.createElement('div');
+        recentInfo.className = 'cs-help';
+
+        recentInfo.append(csText(
+            'h3',
+            'Recent Incident Assessment'
+        ));
+
+        if (route.is_demo || result.recent_is_demo) {
+            recentInfo.append(csText(
+                'p',
+                'DEMO - Synthetic incident data'
+            ));
+        }
+
+        if (
+            route.recent_status === 'unknown' ||
+            route.recent_incident_count == null
+        ) {
+            recentInfo.append(csText(
+                'p',
+                'Recent incident data unavailable.'
+            ));
+        } else {
+            recentInfo.append(csText(
+                'p',
+                'Recorded incidents: ' +
+                route.recent_incident_count
+            ));
+
+            recentInfo.append(csText(
+                'p',
+                'Assessment period: ' +
+                result.recent_window_start +
+                ' to ' +
+                result.recent_window_end
+            ));
+
+            if (route.recent_status === 'incident_free') {
+                recentInfo.append(csText(
+                    'p',
+                    'No recorded incidents in assessed route cells.'
+                ));
+            }
+        }
+
+        recentInfo.append(csText(
+            'p',
+            'Absence of recorded incidents does not guarantee safety.'
+        ));
+
+        card.append(recentInfo);
         let detail='Shortest-route baseline';
         if(!stats.base)detail=baseline?`vs. shortest: ${stats.signed(stats.delta,3)} km · ${stats.signed(stats.deltaTime,1)} min · ${stats.rel}`:'Shortest comparison unavailable';
         card.append(csText('p',detail,'cs-help cs-delta'));
@@ -534,7 +650,9 @@ searchButton.addEventListener("click", async function () {
         displayRoutes({...result,endpoints:{origin,destination,originValue,destinationValue}});
 
         message.textContent =
-            "Historical risk assessment and routes loaded successfully.";
+            result.recent_data_available
+            ? "Historical and recent incident assessments loaded successfully."
+            : "Historical assessment loaded. Recent incident data unavailable.";
 
     } catch (error) {
 
@@ -679,15 +797,69 @@ cs('csGps').onclick=()=>{
   if(id!==geoRequest)return;
   if(!csStudy(coords.latitude,coords.longitude)){done('Your current location is outside the central Bengaluru study area. Choose a starting point inside the map boundary.');return;}
   locationInput.value=`${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`;selectingOrigin=false;csSetStale();
-  done('Starting point set from this device. The location is not sent anywhere.');
+  done('Starting point set from this device. Searching sends selected coordinates to the SafeHer server.');
  },fallback,{timeout:9000,maximumAge:0,enableHighAccuracy:true});}catch{fallback();}
 };
-function csAreaCard(label,risk){
- const card=document.createElement('article');card.append(csText('h3',label));
- const badge=csText('span',csLevel[risk.risk_level]||csLevel.unknown,'cs-badge');badge.dataset.level=risk.risk_level;
- card.append(badge,csText('p',risk.risk_score==null?risk.coverage:`${formatRisk(risk.risk_score)} · 2023 relative score`));
- return card;
+function csAreaCard(label, risk) {
+    const card = document.createElement('article');
+
+    card.append(csText('h3', label));
+
+    const badge = csText(
+        'span',
+        csLevel[risk.risk_level] || csLevel.unknown,
+        'cs-badge'
+    );
+
+    badge.dataset.level = risk.risk_level;
+
+    card.append(
+        badge,
+        csText(
+            'p',
+            risk.risk_score == null
+                ? risk.coverage
+                : `${formatRisk(risk.risk_score)} - 2023 relative score`
+        )
+    );
+
+    const recent = risk.recent_risk;
+
+    card.append(
+        csText('h3', 'Recent Incident Assessment')
+    );
+
+    if (!recent || recent.recent_status === 'unknown') {
+        card.append(
+            csText('p', 'Recent incident data unavailable')
+        );
+    } else {
+        card.append(
+            csText(
+                'p',
+                recent.is_demo
+                    ? 'DEMO - Synthetic incident data'
+                    : 'Recent reported incident data'
+            ),
+            csText(
+                'p',
+                `Recorded incidents: ${recent.recent_incident_count}`
+            ),
+            csText(
+                'p',
+                `Period: ${recent.window_start} to ${recent.window_end}`
+            ),
+            csText(
+                'p',
+                'Absence of recorded incidents does not guarantee safety.',
+                'cs-help'
+            )
+        );
+    }
+
+    return card;
 }
+
 function csResetResults(){
  lastResult=null;chosenRoute=null;visibleRoutes=[];csStreetLayer.clearLayers();cs('csStale').hidden=true;cs('csRouteTools').hidden=true;cs('csEndpoints').replaceChildren();
 }

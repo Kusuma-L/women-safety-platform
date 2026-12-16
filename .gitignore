@@ -1,7 +1,6 @@
-zz<<<<<<< HEAD
 # Byte-compiled / optimized / DLL files
 __pycache__/
-*.py[codz]
+*.py[cod]
 *$py.class
 
 # C extensions
@@ -264,7 +263,6 @@ Thumbs.db
 # Sensitive incident-level research data
 module-b/data/study_area_incidents.csv
 FIR_Details_Data.csv
-=======
 .venv/
 venv/
 __pycache__/
@@ -273,10 +271,17 @@ node_modules/
 .env
 .env.*
 !.env.example
->>>>>>> 680c38edb0c9dfda1252f1c78d96d2570b86a41f
 
 # SafeHer local runtime
 .venv-live/
 *.db-journal
 *.db-wal
 *.db-shm
+# Private recent incident datasets
+/module-b/recent_data/*
+!/module-b/recent_data/demo_coverage.json
+!/module-b/recent_data/demo_incidents.csv
+# Local runtime files
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal

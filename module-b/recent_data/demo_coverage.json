@@ -1,0 +1,17 @@
+{
+    "mode": "demo",
+    "is_synthetic": true,
+    "source": "SafeHer synthetic demonstration dataset",
+    "coverage_start": "2026-09-01",
+    "coverage_end": "2026-12-16",
+    "reference_date": "2026-12-16",
+    "complete_coverage": true,
+    "study_area": {
+        "lat_min": 12.91,
+        "lat_max": 13.01,
+        "lon_min": 77.53,
+        "lon_max": 77.63
+    },
+    "cell_deg": 0.005,
+    "limitations": "Simulated coverage for academic demonstration only. Not actual crime data or evidence of real-world safety."
+}
