@@ -32,6 +32,7 @@ def check_trip_signals():
 
 @asynccontextmanager
 async def lifespan(app):
+    await run_in_threadpool(setup_admin_accounts)
     async def monitor():
         while True:
             try:
