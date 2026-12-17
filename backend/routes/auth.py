@@ -1,3 +1,4 @@
+import os
 from utils.dependencies import get_current_user
 from models.trip import RiderDeclaration, ProfilePhoto
 from pydantic import BaseModel, Field
@@ -22,7 +23,19 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 @router.post("/register", response_model=UserResponse, status_code=201)
 def register(user: UserCreate, db: Session = Depends(get_db)):
 
-    email = user.email.lower()
+        email = user.email.strip().lower()
+
+    admin_emails = {
+        item.strip().lower()
+        for item in os.getenv("SAFEHER_ADMIN_EMAILS", "").split(",")
+        if item.strip()
+    }
+
+    if email in admin_emails:
+        raise HTTPException(
+            status_code=403,
+            detail="This email is reserved for administrator access"
+        )
 
     existing_user = db.query(User).filter(
         User.email == email
