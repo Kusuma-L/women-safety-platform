@@ -5,8 +5,9 @@ from contextlib import asynccontextmanager, suppress
 from fastapi.concurrency import run_in_threadpool
 from database.connection import SessionLocal
 from routes import live_app, trips
-
 from routes import risk, routing
+
+from admin_setup import setup_admin_accounts
 
 from fastapi.middleware.cors import CORSMiddleware
 from models.review import Review
@@ -25,6 +26,7 @@ from routes.services import router as services_router
 from database.connection import Base, engine
 from models.user import User
 
+
 def check_trip_signals():
     with SessionLocal() as db:
         trips.watch(db)
@@ -33,15 +35,19 @@ def check_trip_signals():
 @asynccontextmanager
 async def lifespan(app):
     await run_in_threadpool(setup_admin_accounts)
+
     async def monitor():
         while True:
             try:
                 await run_in_threadpool(check_trip_signals)
             except Exception:
-                logging.getLogger(__name__).exception('SafeHer GPS watchdog failed')
+                logging.getLogger(__name__).exception(
+                    "SafeHer GPS watchdog failed"
+                )
             await asyncio.sleep(5)
 
     task = asyncio.create_task(monitor())
+
     try:
         yield
     finally:
@@ -81,12 +87,14 @@ app.include_router(reviews_router)
 app.include_router(risk.router)
 app.include_router(routing.router)
 
+
 @app.get("/")
 def home():
     return {
         "message": "Welcome to Women Safety Platform",
         "status": "Backend is running successfully"
     }
+
 
 @app.get("/health")
 def health_check():
