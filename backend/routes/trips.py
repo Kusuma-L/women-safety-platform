@@ -53,6 +53,12 @@ class NewRide(BaseModel):
     notes: str = Field(default='', max_length=500)
     booked_for: Literal['self', 'other'] = 'self'
     ride_language: str = Field(default='', max_length=30)
+    route_type: Literal[
+        'shortest',
+        'lower_risk',
+        'balanced',
+        'recent_incident_free'
+    ] = 'shortest'
 
 
 class Decision(BaseModel):
@@ -100,10 +106,24 @@ def coordinates(value):
 
 
 def route_for(body, preference='balanced'):
-    request = RouteRequest(origin=coordinates(body.pickup), destination=coordinates(body.destination),
-                           time=datetime.now(IST), preference=preference)
+    request = RouteRequest(
+        origin=coordinates(body.pickup),
+        destination=coordinates(body.destination),
+        time=datetime.now(IST),
+        preference=preference
+    )
+
     result = calculate_routes(request)
-    return next((r for r in result.routes if r.route_type == preference), result.routes[0])
+
+    route = next(
+        (r for r in result.routes if r.route_type == preference),
+        None
+    )
+
+    if route is None:
+        fail(422, 'Selected route is unavailable. Please choose another route.')
+
+    return route
 
 
 def matches(db, user, vehicle=None, date=None, clock=None):
@@ -148,7 +168,7 @@ def match(body: NewRide, db: Session = Depends(get_db), user: User = Depends(get
         fail(422, 'This vehicle does not have enough passenger seats.')
     if not db.get(RiderDeclaration, user.id):
         fail(403, 'Confirm the rider declaration before booking.')
-    route = route_for(body, 'shortest')
+    route = route_for(body, body.route_type)
     # Release read transaction before acquiring the write lock.
     db.rollback()
     lock(db)
@@ -163,7 +183,13 @@ def match(body: NewRide, db: Session = Depends(get_db), user: User = Depends(get
                   distance_km=route.distance_km, total_fare=round(route.distance_km * p.fare_per_km, 2))
     db.add(row)
     db.flush()
-    t = Trip(id=row.id, booked_for=body.booked_for, language=body.ride_language, vehicle=body.vehicle_type)
+    t = Trip(
+        id=row.id,
+        booked_for=body.booked_for,
+        language=body.ride_language,
+        vehicle=body.vehicle_type
+    )
+    t.plan = [[p.lat, p.lon] for p in route.geometry]
     db.add(t)
     db.commit()
     return summary(db, row, t)
@@ -252,9 +278,12 @@ def start(rid: int, body: Pin, db: Session = Depends(get_db), user: User = Depen
     p = db.get(Provider, b.provider_id)
     if not p.verified or not db.get(DriverLicence, p.id):
         fail(403, 'Driver approval is required to start this trip.')
-    if db.scalar(select(Booking.id).where(Booking.provider_id == b.provider_id, Booking.status == 'in_progress').limit(1)):
-        fail(409, 'End the current ride first.')
-    t.plan = [[p.lat, p.lon] for p in route_for(b).geometry]
+        if db.scalar(select(Booking.id).where(Booking.provider_id == b.provider_id, Booking.status == 'in_progress').limit(1)):
+            fail(409, 'End the current ride first.')
+
+    if not t.plan:
+        t.plan = [[p.lat, p.lon] for p in route_for(b).geometry]
+
     t.started_at, t.nonce, b.status = time(), None, 'in_progress'
     db.commit()
     return summary(db, b, t)
@@ -341,7 +370,30 @@ def tracking(t, shared=False):
         data.update(plan=t.plan, path=[p[:2] for p in t.path], share_active=bool(t.share_until and t.share_until > time()))
     return data
 
+@router.get('/{rid:int}/planned-route')
+def planned_route(
+    rid: int,
+    response: Response,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user)
+):
+    b, t, role = access(db, rid, user)
 
+    if b.status not in ('pending', 'accepted', 'in_progress'):
+        fail(409, 'Planned route is no longer available.')
+
+    if not t.plan:
+        fail(404, 'No saved route available.')
+
+    response.headers['Cache-Control'] = 'no-store'
+
+    return {
+        'plan': t.plan,
+        'pickup': b.pickup,
+        'destination': b.destination,
+        'distance_km': b.distance_km,
+        'total_fare': b.total_fare
+    }
 @router.get('/{rid:int}/track')
 def track(rid: int, response: Response, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     b, t, role = access(db, rid, user)

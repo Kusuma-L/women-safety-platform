@@ -22,6 +22,121 @@ const LiveTrip = (() => {
   function vehicleType(id){return types[DemoFleet.vehicles.find(v=>v.id===id)?.shape];}
   function rateLabel(v){const rate=rates[types[v.shape]];return rate==null ? 'No driver currently available' : `${DemoFleet.money(rate)}/km`;}
   function quote(v, route){const rate=rates[types[v.shape]];return !route.isExample && rate!=null ? DemoFleet.money(rate*route.distance) : '—';}
+  // Booking route preview: separate from live GPS and Check Safety maps.
+  let bookingRoutes=[], selectedBookingRoute=null, bookingKey='', bookingMap=null, routeRequest=0;
+  const bookingNames={shortest:'Shortest route',lower_risk:'Lower-risk route',balanced:'Balanced route',recent_incident_free:'Recent incident-free route'};
+  function currentBookingKey(){return JSON.stringify([$('#bPickup').value.trim(),$('#bDrop').value.trim(),DemoClock.manual?$('#bDate').value:'now',DemoClock.manual?$('#bTime').value:'now']);}
+  function selectedRouteType(){
+    if(!selectedBookingRoute || bookingKey!==currentBookingKey())throw Error('Find and select a route for your current ride details.');
+    return selectedBookingRoute.route_type;
+  }
+  function bookingRoute(){return selectedBookingRoute && bookingKey===currentBookingKey()?{distance:selectedBookingRoute.distance_km,isExample:false}:{distance:0,isExample:true};}
+  function clearBookingRoutes(){
+    routeRequest++;bookingRoutes=[];selectedBookingRoute=null;bookingKey='';
+    if(bookingMap){bookingMap.remove();bookingMap=null;}
+    $('#bookingRouteOptions').replaceChildren();$('#bookingRouteMap').style.display='none';
+    $('#bookingRouteStatus').textContent='Find routes for your current ride details.';
+  }
+  function selectBookingRoute(route){
+    if(bookingKey!==currentBookingKey()){clearBookingRoutes();Booking.summary();return;}
+    selectedBookingRoute=route;
+    for(const button of $('#bookingRouteOptions').querySelectorAll('button')){
+      const active=button.dataset.routeType===route.route_type;button.setAttribute('aria-pressed',String(active));button.style.border=active?'2px solid #9151bc':'';
+    }
+    Booking.list(true);Booking.summary();
+    $('#bookingRouteStatus').textContent=bookingNames[route.route_type]+' selected. No route guarantees safety.';
+    try{
+      const host=$('#bookingRouteMap');host.style.display='block';
+      if(!bookingMap){
+        bookingMap=L.map(host,{attributionControl:false,scrollWheelZoom:false,maxZoom:19});
+        const attribution=L.control.attribution({prefix:false}).addTo(bookingMap);
+        const contours=SafeHerRouteData.bundle().edges.filter(e=>e[0]<e[1]).map(e=>e[4]);
+        const fallback=L.polyline(contours,{renderer:L.canvas(),color:'#887994',weight:1,opacity:.55,interactive:false}).addTo(bookingMap);
+        SafeHerMapContext.mount(bookingMap,{attribution,onReady:()=>fallback.remove()});
+      }
+      if(bookingMap.bookingLayer)bookingMap.bookingLayer.remove();
+      const points=route.geometry.map(p=>[p.lat,p.lon]);
+      const layer=bookingMap.bookingLayer=L.layerGroup().addTo(bookingMap);
+      const line=L.polyline(points,{color:route.route_type==='recent_incident_free'?'#147961':'#9151bc',weight:6}).addTo(layer);
+      L.circleMarker(points[0]).addTo(layer).bindTooltip('Pickup');L.circleMarker(points.at(-1)).addTo(layer).bindTooltip('Destination');
+      bookingMap.invalidateSize();bookingMap.fitBounds(line.getBounds(),{padding:[25,25],maxZoom:16});
+    }catch(e){$('#bookingRouteStatus').textContent+=' Map unavailable: '+e.message;}
+  }
+  async function findBookingRoutes(){
+    clearBookingRoutes();Booking.summary();
+    const seq=routeRequest,key=currentBookingKey(),button=$('#bookingFindRoutes'),status=$('#bookingRouteStatus');
+    button.disabled=true;status.textContent='Finding routes...';
+    try{
+      const pickup=$('#bPickup').value.trim(),drop=$('#bDrop').value.trim();
+      if(!pickup||!drop)throw Error('Enter pickup and destination first.');
+      const landmarks = {
+        'mg road metro station': [12.9756, 77.6068],
+        'cubbon park': [12.9763, 77.5929],
+        'vidhana soudha': [12.9791, 77.5913],
+        'kanteerava stadium': [12.9702, 77.5933],
+        'garuda mall': [12.9705, 77.6099],
+        'ub city': [12.9716, 77.5951],
+        'commercial street': [12.9836, 77.6082],
+        'visvesvaraya museum': [12.9751, 77.5960],
+        'central bengaluru': [12.9716, 77.5946],
+        'shantinagara ttmc': [12.954469, 77.592434],
+        'shivajinagar bus station': [12.983409, 77.603104]
+};
+
+      function resolveLocation(value) {
+  let key = value.trim().toLowerCase();
+
+  if (key !== 'central bengaluru') {
+    key = key.replace(/,?\s+bengaluru$/, '').trim();
+  }
+
+        const aliases = {
+    'mg road': 'mg road metro station',
+    'cubbon': 'cubbon park',
+    'vidhan soudha': 'vidhana soudha',
+    'shantinagar': 'shantinagara ttmc',
+    'shanti nagar': 'shantinagara ttmc',
+    'shivajinagar': 'shivajinagar bus station',
+    'shivaji nagar': 'shivajinagar bus station'
+  };
+
+  key = aliases[key] || key;
+
+  const parts = key.split(',').map(v => v.trim());
+  const coords = landmarks[key] ||
+    (parts.length === 2 && parts.every(v =>
+      v && Number.isFinite(Number(v)))
+      ? parts.map(Number) : null);
+
+  if (!coords || Math.abs(coords[0]) > 90 ||
+      Math.abs(coords[1]) > 180) {
+    throw Error('Choose a listed landmark or enter valid coordinates.');
+  }
+
+  return {lat: coords[0], lon: coords[1]};
+}
+
+      const origin = resolveLocation(pickup);
+      const destination = resolveLocation(drop);
+      const response=await fetch('/routing/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin,destination,time:new Date().toISOString(),preference:'shortest'})});
+      const result=await response.json();
+      if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'Routing request failed.');
+      if(seq!==routeRequest||key!==currentBookingKey())return;
+      bookingRoutes=result.routes||[];bookingKey=key;
+      if(!bookingRoutes.length)throw Error('No routes available.');
+      for(const route of bookingRoutes){
+        const option=document.createElement('button');option.type='button';option.className='btn btn-ghost';option.style.cssText='display:block;width:100%;margin:8px 0;text-align:left;white-space:normal';option.dataset.routeType=route.route_type;option.setAttribute('aria-pressed','false');
+        const risk=route.risk_score==null?'Unavailable':Number(route.risk_score).toFixed(4);
+        const recent=route.recent_incident_count==null?'Recent incidents: unknown':'Recorded recent incidents: '+route.recent_incident_count;
+        option.textContent=(bookingNames[route.route_type]||route.route_type)+' | '+route.distance_km.toFixed(2)+' km | Historical index: '+risk+' | '+recent+((route.is_demo||result.recent_is_demo)?' | DEMO synthetic incident data':'');
+        option.onclick=()=>selectBookingRoute(route);$('#bookingRouteOptions').append(option);
+      }
+      status.textContent=bookingRoutes.length+' routes available. Select one. Assessment uses current data, not a future safety prediction.';
+    }catch(e){if(seq===routeRequest)status.textContent=e.message;}finally{button.disabled=false;}
+  }
+  $('#bookingFindRoutes').addEventListener('click',findBookingRoutes);
+  for(const id of ['bPickup','bDrop','bDate','bTime'])$('#'+id).addEventListener('input',()=>{clearBookingRoutes();Booking.summary();});
+  $('#clockReset').addEventListener('click',()=>{clearBookingRoutes();Booking.summary();});
   async function loadRates(){
     try {rates=await api('/trips/rates');} catch {rates={};}
     if(current('booking')){Booking.list(true);Booking.summary();}
@@ -50,12 +165,86 @@ const LiveTrip = (() => {
     return '';
   }
   function driverActions(b){
-    const id=idOf(b);
-    if(!b.managed)return '<p class="ops-meta">Legacy booking. No live workflow.</p>';
-    if(b.status==='accepted')return b.pin_locked?pill('PIN locked','off-route'):btn('Enter PIN to start ride',`LiveTrip.pin(${id})`,true);
-    if(b.status==='in_progress')return `<div class="ops-row">${btn('Track live',`LiveTrip.track(${id},'driver')`)}${btn('Share live location',`LiveTrip.share(${id},'driver')`)}${btn('Safety tools',`LiveTrip.safety(${id},'driver')`)}${btn('Retry GPS',`LiveTrip.startGPS(${id})`)}${btn('End ride',`LiveTrip.end(${id})`,true)}</div><p class="ops-meta" id="opsDriverGps${id}">${esc(gps?.id===id?gps.message:'Once GPS is available, you or your rider can share the vehicle location with a trusted contact.')}</p>`;
+    const id = idOf(b);
+
+    if(!b.managed)
+        return '<p class="ops-meta">Legacy booking. No live workflow.</p>';
+
+    const routeDetails = `
+        <p>Distance: ${b.distance_km == null
+            ? 'Unavailable'
+            : Number(b.distance_km).toFixed(2) + ' km'}</p>
+        <p>Fare: ${esc(fare(b.total_fare))}</p>
+        <div class="ops-row">
+            ${btn('View selected route',
+                `LiveTrip.viewSelectedRoute(${id})`)}
+        </div>`;
+
+    if(b.status === 'pending')
+        return routeDetails;
+
+    if(b.status === 'accepted')
+        return routeDetails + (
+            b.pin_locked
+                ? pill('PIN locked','off-route')
+                : btn('Enter PIN to start ride',
+                    `LiveTrip.pin(${id})`,true)
+        );
+
+    if(b.status === 'in_progress')
+        return `<div class="ops-row">
+            ${btn('Track live',`LiveTrip.track(${id},'driver')`)}
+            ${btn('Share live location',`LiveTrip.share(${id},'driver')`)}
+            ${btn('Safety tools',`LiveTrip.safety(${id},'driver')`)}
+            ${btn('Retry GPS',`LiveTrip.startGPS(${id})`)}
+            ${btn('End ride',`LiveTrip.end(${id})`,true)}
+        </div>
+        <p class="ops-meta" id="opsDriverGps${id}">
+            ${esc(gps?.id === id ? gps.message :
+            'Once GPS is available, you or your rider can share the vehicle location with a trusted contact.')}
+        </p>`;
+
     return '';
-  }
+}
+
+  async function viewSelectedRoute(id){
+    const ctx = open(
+        'Passenger selected route',
+        `<p id="opsRouteDetails">Loading route...</p>
+         <div class="ops-map" id="opsPreviewMap"
+              style="height:320px" hidden></div>
+         <p class="ops-meta">
+             Planned route only. No route guarantees safety.
+         </p>`,
+        'preview', id, 'driver'
+    );
+
+    try {
+        const data = await api(T(id,'planned-route'));
+
+        if(dialogState !== ctx || !dlg.open) return;
+
+        $('#opsRouteDetails').textContent =
+            data.pickup + ' → ' + data.destination +
+            ' | ' + Number(data.distance_km).toFixed(2) +
+            ' km | ' + fare(data.total_fare);
+
+        draw($('#opsPreviewMap'), {
+            plan: data.plan,
+            path: [],
+            last: null
+        });
+
+        if(mapInfo){
+            mapInfo.map.invalidateSize();
+            fitSharedRoute();
+        }
+
+    } catch(e){
+        if(dialogState === ctx)
+            $('#opsRouteDetails').textContent = e.message;
+    }
+}
   function clearMap(){if(mapInfo){mapInfo.map.remove();mapInfo=null;}}
   function open(title, html, kind='other', id=null, side=null){
     clearMap(); dialogState={kind,id,side}; $('#opsDialogTitle').textContent=title;body.innerHTML=html;
@@ -315,7 +504,7 @@ const LiveTrip = (() => {
   const go=App.go.bind(App);App.go=function(page,...args){const v=go(page,...args);if(page==='booking')loadRates();return v;};
   const enter=App.enter.bind(App);App.enter=function(){enter();poll();};
   const logout=Auth.logout.bind(Auth);Auth.logout=function(){
-    stopGPS();if(dlg.open)dlg.close();riderState.clear();driverState.clear();safetySeen.clear();rates={};
+    clearBookingRoutes();stopGPS();if(dlg.open)dlg.close();riderState.clear();driverState.clear();safetySeen.clear();rates={};
     Admin.closeLicence();if($('#adminLicenceDialog').open)$('#adminLicenceDialog').close();logout();
   };
   window.addEventListener('pagehide',stopGPS);
@@ -326,5 +515,30 @@ const LiveTrip = (() => {
     if(location.hash.startsWith('#share='))showViewer();
     else if(viewerSession)location.reload();
   });
-  return {vehicleType,rateLabel,quote,ensureDeclaration,riderActions,driverActions,pin,track,safety,helpline,end,gpsId,stopGPS,startGPS,share,makeShare,revoke,adminTab,incident,contact};
+  return {
+    viewSelectedRoute,
+    selectedRouteType,
+    bookingRoute,
+    clearBookingRoutes,
+    vehicleType,
+    rateLabel,
+    quote,
+    ensureDeclaration,
+    riderActions,
+    driverActions,
+    pin,
+    track,
+    safety,
+    helpline,
+    end,
+    gpsId,
+    stopGPS,
+    startGPS,
+    share,
+    makeShare,
+    revoke,
+    adminTab,
+    incident,
+    contact
+};
 })();
